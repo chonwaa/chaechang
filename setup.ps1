@@ -7,6 +7,10 @@
         '7zip.7zip'
         'AutoHotkey.AutoHotkey'         # required for $Hotkeys
     )
+    $Repo = 'https://raw.githubusercontent.com/chonwaa/chaechang/master'
+    $Tools = @(                         # own .exe files: installed, started, added to startup
+        @{ Name = 'winsnap'; Url = "$Repo/winsnap.exe"; Args = 'ctrl+f2' }
+    )
     $ComputerName = ''                  # '' = leave as is
     $TimeZone     = 'FLE Standard Time' # Kyiv
     $SleepOnAC    = 0                   # minutes, 0 = never
@@ -32,6 +36,18 @@
             Write-Host "    FAILED: $_" -ForegroundColor Red
             [void]$failed.Add($Name)
         }
+    }
+
+    # Program Files: only admins can change what runs at every sign-in
+    $dir = "$env:ProgramFiles\Provision"
+
+    function Add-Startup($Name, $Target, $Arguments) {
+        $link = [Environment]::GetFolderPath('CommonStartup') + "\$Name.lnk"
+        $shortcut = (New-Object -ComObject WScript.Shell).CreateShortcut($link)
+        $shortcut.TargetPath = $Target
+        $shortcut.Arguments = $Arguments
+        $shortcut.Save()
+        explorer.exe $link              # start now, as the normal user rather than admin
     }
 
     $me = [Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()
@@ -82,17 +98,22 @@
             Where-Object { Test-Path $_ } | Select-Object -First 1
         if (-not $ahk) { throw 'AutoHotkey v2 is not installed' }
 
-        # Program Files: only admins can change what runs at every sign-in
-        $dir = "$env:ProgramFiles\Provision"
         [void](New-Item $dir -ItemType Directory -Force)
         Set-Content "$dir\hotkeys.ahk" $Hotkeys -Encoding UTF8
+        Add-Startup 'Provision hotkeys' $ahk "`"$dir\hotkeys.ahk`""
+    }
 
-        $link = [Environment]::GetFolderPath('CommonStartup') + '\Provision hotkeys.lnk'
-        $shortcut = (New-Object -ComObject WScript.Shell).CreateShortcut($link)
-        $shortcut.TargetPath = $ahk
-        $shortcut.Arguments = "`"$dir\hotkeys.ahk`""
-        $shortcut.Save()
-        explorer.exe $link              # start now, as the normal user rather than admin
+    foreach ($tool in $Tools) {
+        Step "Install $($tool.Name)" {
+            [void](New-Item $dir -ItemType Directory -Force)
+            $exe = "$dir\$($tool.Name).exe"
+            Invoke-WebRequest $tool.Url -OutFile "$exe.new" -UseBasicParsing
+            # a running copy would lock the file
+            Get-Process $tool.Name -ErrorAction SilentlyContinue | Where-Object Path -eq $exe |
+                ForEach-Object { $_ | Stop-Process -Force; $_.WaitForExit() }
+            Move-Item "$exe.new" $exe -Force
+            Add-Startup $tool.Name $exe $tool.Args
+        }
     }
 
     Write-Host ''
