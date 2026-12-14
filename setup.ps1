@@ -1,5 +1,5 @@
 # Laptop setup. Run as admin:  irm https://server/setup.ps1|iex
-# Keep this file ASCII only: PowerShell 5.1 "irm" garbles Cyrillic. No secrets here either.
+# Host it where the server declares charset=utf-8 (GitHub raw does), or Cyrillic breaks. No secrets here.
 & {
     # ---------------- edit this block ----------------
     $Apps = @(                          # ids from: winget search <name>
@@ -9,6 +9,7 @@
     $Tools = @(                         # own .exe files: installed, started, added to startup
         @{ Name = 'winsnap'; Url = "$Repo/winsnap.exe"; Args = 'ctrl+f2' }
     )
+    $Banner       = 'autosetuped штука' # always on screen via winsnap, '' = none
     $ComputerName = ''                  # '' = leave as is
     $TimeZone     = 'FLE Standard Time' # Kyiv
     $SleepOnAC    = 0                   # minutes, 0 = never
@@ -90,17 +91,6 @@
         }
     }
 
-    Step 'Hotkeys' {
-        $ahk = "$env:ProgramFiles\AutoHotkey\v2\AutoHotkey64.exe",
-               "$env:LOCALAPPDATA\Programs\AutoHotkey\v2\AutoHotkey64.exe" |
-            Where-Object { Test-Path $_ } | Select-Object -First 1
-        if (-not $ahk) { throw 'AutoHotkey v2 is not installed' }
-
-        [void](New-Item $dir -ItemType Directory -Force)
-        Set-Content "$dir\hotkeys.ahk" $Hotkeys -Encoding UTF8
-        Add-Startup 'Provision hotkeys' $ahk "`"$dir\hotkeys.ahk`""
-    }
-
     foreach ($tool in $Tools) {
         Step "Install $($tool.Name)" {
             [void](New-Item $dir -ItemType Directory -Force)
@@ -112,6 +102,31 @@
             Move-Item "$exe.new" $exe -Force
             Add-Startup $tool.Name $exe $tool.Args
         }
+    }
+
+    Step 'Hotkeys and banner' {
+        $ahk = "$env:ProgramFiles\AutoHotkey\v2\AutoHotkey64.exe",
+               "$env:LOCALAPPDATA\Programs\AutoHotkey\v2\AutoHotkey64.exe" |
+            Where-Object { Test-Path $_ } | Select-Object -First 1
+        if (-not $ahk) { throw 'AutoHotkey v2 is not installed' }
+
+        [void](New-Item $dir -ItemType Directory -Force)
+        $script = $Hotkeys
+        if ($Banner) {
+            # runs at every sign-in: winsnap forgets the text when it restarts
+            $text = $Banner.Replace('"', '').Replace('`', '``').Replace("'", "``'")
+            $script = @"
+DetectHiddenWindows true
+if WinWait('ahk_class winsnap',, 60) {
+    Sleep 500
+    Run('"$dir\winsnap.exe" say -t 0 "$text"')
+}
+
+$Hotkeys
+"@
+        }
+        Set-Content "$dir\hotkeys.ahk" $script -Encoding UTF8
+        Add-Startup 'Provision hotkeys' $ahk "`"$dir\hotkeys.ahk`""
     }
 
     Write-Host ''
