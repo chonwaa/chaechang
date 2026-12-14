@@ -3,8 +3,6 @@
 & {
     # ---------------- edit this block ----------------
     $Apps = @(                          # ids from: winget search <name>
-        'Google.Chrome'
-        '7zip.7zip'
         'AutoHotkey.AutoHotkey'         # required for $Hotkeys
     )
     $Repo = 'https://raw.githubusercontent.com/chonwaa/chaechang/master'
