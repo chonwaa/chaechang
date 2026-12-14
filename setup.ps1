@@ -7,9 +7,9 @@
     )
     $Repo = 'https://raw.githubusercontent.com/chonwaa/chaechang/master'
     $Tools = @(                         # own .exe files: installed, started, added to startup
-        @{ Name = 'winsnap'; Url = "$Repo/winsnap.exe"; Args = 'ctrl+f2' }
+        @{ Name = 'winsnap'; Url = "$Repo/winsnap.exe"; Args = 'ctrl+f2 ctrl+f3' } # snapshot, show text
     )
-    $Banner       = 'autosetuped штука' # always on screen via winsnap, '' = none
+    $Banner       = 'autosetuped штука' # winsnap shows it while ctrl+f3 is held
     $ComputerName = ''                  # '' = leave as is
     $TimeZone     = 'FLE Standard Time' # Kyiv
     $SleepOnAC    = 0                   # minutes, 0 = never
@@ -119,7 +119,7 @@
 DetectHiddenWindows true
 if WinWait('ahk_class winsnap',, 60) {
     Sleep 500
-    Run('"$dir\winsnap.exe" say -t 0 "$text"')
+    Run('"$dir\winsnap.exe" say "$text"')
 }
 
 $Hotkeys
