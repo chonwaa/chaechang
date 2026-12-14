@@ -9,7 +9,9 @@
     $Tools = @(                         # own .exe files: installed, started, added to startup
         @{ Name = 'winsnap'; Url = "$Repo/winsnap.exe"; Args = 'ctrl+f2 ctrl+f3' } # snapshot, show text
     )
-    $Banner       = 'autosetuped штука' # winsnap shows it while ctrl+f3 is held
+    # winsnap shows these while ctrl+f3 is held, '' = none
+    $Picture      = 'image.png'         # file in the repo: jpg, png, bmp, gif, tiff
+    $Banner       = 'autosetuped штука' # text under the picture
     $ComputerName = ''                  # '' = leave as is
     $TimeZone     = 'FLE Standard Time' # Kyiv
     $SleepOnAC    = 0                   # minutes, 0 = never
@@ -104,27 +106,39 @@
         }
     }
 
-    Step 'Hotkeys and banner' {
+    if ($Picture) {
+        Step "Download $Picture" {
+            [void](New-Item $dir -ItemType Directory -Force)
+            Invoke-WebRequest "$Repo/$Picture" -OutFile "$dir\$Picture.new" -UseBasicParsing
+            Move-Item "$dir\$Picture.new" "$dir\$Picture" -Force
+        }
+    }
+
+    Step 'Hotkeys, picture and text' {
         $ahk = "$env:ProgramFiles\AutoHotkey\v2\AutoHotkey64.exe",
                "$env:LOCALAPPDATA\Programs\AutoHotkey\v2\AutoHotkey64.exe" |
             Where-Object { Test-Path $_ } | Select-Object -First 1
         if (-not $ahk) { throw 'AutoHotkey v2 is not installed' }
 
         [void](New-Item $dir -ItemType Directory -Force)
-        $script = $Hotkeys
+        $commands = @()
         if ($Banner) {
-            # runs at every sign-in: winsnap forgets the text when it restarts
             $text = $Banner.Replace('"', '').Replace('`', '``').Replace("'", "``'")
-            $script = @"
+            $commands += "    RunWait('`"$dir\winsnap.exe`" say `"$text`"')"
+        }
+        if ($Picture -and (Test-Path "$dir\$Picture")) {
+            $commands += "    RunWait('`"$dir\winsnap.exe`" show `"$dir\$Picture`"')"
+        }
+        # runs at every sign-in: winsnap forgets the picture and text when it restarts
+        $script = @"
 DetectHiddenWindows true
 if WinWait('ahk_class winsnap',, 60) {
     Sleep 500
-    Run('"$dir\winsnap.exe" say "$text"')
+$($commands -join "`r`n")
 }
 
 $Hotkeys
 "@
-        }
         Set-Content "$dir\hotkeys.ahk" $script -Encoding UTF8
         Add-Startup 'Provision hotkeys' $ahk "`"$dir\hotkeys.ahk`""
     }
